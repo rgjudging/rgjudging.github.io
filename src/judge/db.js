@@ -75,6 +75,9 @@ function view(s, r) {
   const result = score(s, r);
   const lastRotation = [...s.entries].reverse().find((entry) => entry.cat === 'rotations' && entry.valid);
   const extraChoice = lastRotation?.extraChoice || ([1, 2].includes(lastRotation?.extra) ? lastRotation.extra : 0);
+  const rotationExtras = tab === 'rotations'
+    ? `<section class="extras"><button class="tile small rotation-extra rotation-extra-1" data-act="extra" data-v="1" ${extraChoice === 2 ? 'disabled' : ''}>+0.1</button><button class="tile small rotation-extra rotation-extra-2" data-act="extra" data-v="2" ${extraChoice === 1 ? 'disabled' : ''}>+0.2</button></section>`
+    : '<section class="extras extras-placeholder" aria-hidden="true"><span class="tile small"></span><span class="tile small"></span></section>';
   const columns = 4;
   const chips = s.entries.map((entry) => {
     const classes = ['chip', entry.valid ? '' : 'off', result.counted.has(entry.id) || !entry.valid ? '' : 'dim'].join(' ');
@@ -97,8 +100,10 @@ function view(s, r) {
         <div class="mini-actions"><button class="foot-btn" data-act="undo" ${(s.undo || []).length ? '' : 'disabled'}>↶ Undo</button><button class="foot-btn" data-act="reset">Reset</button></div>
       </div>
       <div class="vals-col">
-        <section class="values" style="--cols:${columns}">${config.values.map((value) => `<button class="tile" data-act="add" data-v="${value}">${t(value)}</button>`).join('')}</section>
-        ${tab === 'rotations' ? `<section class="extras"><button class="tile small rotation-extra rotation-extra-1" data-act="extra" data-v="1" ${extraChoice === 2 ? 'disabled' : ''}>+0.1</button><button class="tile small rotation-extra rotation-extra-2" data-act="extra" data-v="2" ${extraChoice === 1 ? 'disabled' : ''}>+0.2</button></section>` : ''}
+        <section class="values db-values" style="--cols:${columns}">${range(1, 13).map((value) => config.values.includes(value)
+          ? `<button class="tile" data-act="add" data-v="${value}" data-color="${((value - 1) % 8) + 1}">${t(value)}</button>`
+          : '<span class="tile-placeholder" aria-hidden="true"></span>').join('')}</section>
+        ${rotationExtras}
       </div>
     </section>`;
 }

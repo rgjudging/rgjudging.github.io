@@ -7,7 +7,7 @@ export const MODES = [
   ['timing', 'Timing'],
 ];
 
-export const SIMPLE_MODES = ['db', 'da', 'artistic', 'execution'];
+export const SIMPLE_MODES = ['db', 'da', 'artistic'];
 
 export const APPARATUS = {
   individual: [['hoop', 'Hoop'], ['ball', 'Ball'], ['clubs', 'Clubs'], ['ribbon', 'Ribbon'], ['rope', 'Rope']],
