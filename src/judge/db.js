@@ -24,8 +24,9 @@ const rotationTurnCount = (entry) => {
 
 export function score(s, r) {
   const valid = s.entries.filter((entry) => entry.valid);
+  const presented = s.entries;
   const limits = limitsFor(r);
-  const missing = GROUPS.filter((group) => valid.filter((entry) => entry.cat === group).length < limits.minDbPerGroup);
+  const missing = GROUPS.filter((group) => presented.filter((entry) => entry.cat === group).length < limits.minDbPerGroup);
   const notes = missing.map((group) => (limits.minDbPerGroup > 1 ? `${GROUP_NAMES[group]} under ${limits.minDbPerGroup} −0.3` : `Missing ${GROUP_NAMES[group]} −0.3`));
   let penalty = missing.length * 3;
   let counted;
@@ -52,8 +53,8 @@ export function score(s, r) {
   const presentedRisks = s.entries.filter((entry) => entry.cat === 'risks');
   const routine = valid.filter((entry) => entry.cat !== 'risks').slice(0, limits.routine);
   const risks = presentedRisks.slice(0, limits.risks).filter((entry) => entry.valid);
-  const dbCount = valid.filter((entry) => !['risks', 'de'].includes(entry.cat)).length;
-  const deCount = valid.filter((entry) => entry.cat === 'de').length;
+  const dbCount = presented.filter((entry) => !['risks', 'de'].includes(entry.cat)).length;
+  const deCount = presented.filter((entry) => entry.cat === 'de').length;
   if (dbCount < limits.db) { penalty += 3; notes.push('Not enough DB −0.3'); }
   if (deCount < limits.de) { penalty += 3; notes.push(`Fewer than ${limits.de} DE −0.3`); }
   counted = new Set([...routine, ...risks].map((entry) => entry.id));

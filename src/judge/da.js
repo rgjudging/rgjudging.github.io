@@ -55,7 +55,8 @@ function ensembleScore(s, r) {
   const limits = { maximum: maxCollab, minimum: minPerType };
   const counted = s.entries.filter((entry) => entry.value > 0).slice(0, limits.maximum).filter((entry) => entry.valid);
   const countedIds = new Set(counted.map((entry) => entry.id));
-  const count = (ids) => counted.filter((entry) => ids.includes(entry.cat)).length;
+  const presented = s.entries.filter((entry) => entry.value > 0);
+  const count = (ids) => presented.filter((entry) => ids.includes(entry.cat)).length;
   const types = { CC: count(['cc']), CR: count(['cr']), Multiple: count(['multipleThrow', 'multipleCatch']) };
   const missing = Object.values(types).reduce((sum, value) => sum + Math.max(0, limits.minimum - value), 0);
   const gross = counted.reduce((sum, entry) => sum + entry.value, 0);
