@@ -40,6 +40,7 @@ function individualView(s, r) {
   const countLabel = `${valid.length} / ${s.entries.length} / ${limit}`;
   const chips = s.entries.map((entry) => `<button class="chip ${entry.valid ? '' : 'off'} ${countedIds.has(entry.id) || !entry.valid ? '' : 'dim'}" style="--c:#a78bfa" data-act="toggle" data-id="${entry.id}"><span>${icon(entry.glyph)}</span>${t(entryTotal(entry))}</button>`).join('');
   const panels = basePanels(bases, 'add');
+  const finish = `<button class="foot-btn primary finish-exercise" data-act="finish" ${s.finished ? 'disabled' : ''}>${s.finished ? 'Routine finished ✓' : 'Routine finished'}</button>`;
 
   return `
     <section class="hist">
@@ -47,7 +48,7 @@ function individualView(s, r) {
       <div class="chips">${chips || '<em class="empty">Add elements…</em>'}</div>
     </section>
     <section class="da-board">${panels}<button class="tile combi" data-act="combi" ${last && !last.combi ? '' : 'disabled'}><b>+0.1</b><small>COMBI</small></button></section>
-    ${footer((s.undo || []).length > 0, `<div class="foot-note">${overflow ? `${overflow} over the limit, not counted` : ''}</div><div class="foot-total"><small>TOTAL</small><strong>${t(total)}</strong></div>`)}`;
+    ${footer((s.undo || []).length > 0, `<div class="foot-note">${overflow ? `${overflow} over the limit, not counted` : ''}</div><div class="foot-total"><small>TOTAL</small><strong>${t(total)}</strong></div>${finish}`)}`;
 }
 
 function ensembleScore(s, r) {
@@ -62,7 +63,9 @@ function ensembleScore(s, r) {
   const gross = counted.reduce((sum, entry) => sum + entry.value, 0);
   const validCount = s.entries.filter((entry) => entry.value > 0 && entry.valid).length;
   const totalCount = s.entries.filter((entry) => entry.value > 0).length;
-  return { counted, countedIds, types, missing, penalty: missing * 3, total: Math.max(0, gross - missing * 3), limits, validCount, totalCount };
+  const pendingPenalty = missing * 3;
+  const penalty = s.finished ? pendingPenalty : 0;
+  return { counted, countedIds, types, pendingPenalty, total: Math.max(0, gross - penalty), limits, validCount, totalCount };
 }
 
 function ensembleView(s, r) {
@@ -71,6 +74,10 @@ function ensembleView(s, r) {
   const labelOf = (id) => ENSEMBLE_TABS.find((item) => item.id === id).label;
   const chips = s.entries.map((entry) => `<button class="chip ${entry.valid ? '' : 'off'} ${result.countedIds.has(entry.id) || !entry.valid || entry.value === 0 ? '' : 'dim'}" style="--c:#a78bfa" data-act="toggle" data-id="${entry.id}"><span>${labelOf(entry.cat)}</span>${t(entry.value)}</button>`).join('');
   const typeNote = Object.entries(result.types).map(([name, value]) => `${name} ${value}/${result.limits.minimum}`).join(' · ');
+  const missingNote = result.pendingPenalty
+    ? `Missing −${t(result.pendingPenalty)}${s.finished ? '' : ' (pending)'}`
+    : '';
+  const finish = `<button class="foot-btn primary finish-exercise" data-act="finish" ${s.finished ? 'disabled' : ''}>${s.finished ? 'Routine finished ✓' : 'Routine finished'}</button>`;
 
   return `
     <section class="hist">
@@ -79,15 +86,19 @@ function ensembleView(s, r) {
     </section>
     <nav class="tabs" style="--n:4">${ENSEMBLE_TABS.map((item) => `<button class="tab ${item.id === tab.id ? 'active' : ''}" style="--c:${item.color}" data-act="tab" data-id="${item.id}">${item.label}</button>`).join('')}</nav>
     <section class="values" style="--cols:5">${range(0, 9).map((value) => `<button class="tile" data-act="add" data-v="${value}">${t(value)}</button>`).join('')}</section>
-    ${footer((s.undo || []).length > 0, `<div class="foot-note">${typeNote}${result.penalty ? ` · Missing −${t(result.penalty)}` : ''}</div><div class="foot-total"><small>TOTAL</small><strong>${t(result.total)}</strong></div>`)}`;
+    ${footer((s.undo || []).length > 0, `<div class="foot-note">${typeNote}${missingNote ? ` · ${missingNote}` : ''}</div><div class="foot-total"><small>TOTAL</small><strong>${t(result.total)}</strong></div>${finish}`)}`;
 }
 
 export default function (r) {
   mount(r, {
-    initial: { tab: 'cc', entries: [], undo: [] },
+    initial: { tab: 'cc', entries: [], finished: false, undo: [] },
     view: (s) => (r.discipline === 'ensemble' ? ensembleView(s, r) : individualView(s, r)),
     actions: {
       tab: (s, d) => { s.tab = d.id; return false; },
+      finish: (s) => {
+        if (s.finished) return false;
+        s.finished = true;
+      },
       add: (s, d) => {
         const entry = { id: uid(), value: Number(d.v), valid: true };
         if (r.discipline === 'ensemble') entry.cat = s.tab;

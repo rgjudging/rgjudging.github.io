@@ -120,20 +120,28 @@ function compute(s, r) {
   const collectives = collectiveCounts(s);
   const missingCollective = group ? COLLECTIVE.filter(([id]) => collectives[id] === 0).length : 0;
 
+  const immediateRows = [];
+  const deferredRows = [];
   const rows = [
-    [`Idea: ${withParts} with / ${withoutParts} without character${s.variety ? '' : ' &middot; no variety'}`, character],
-    [`Dance steps (${steps}/${requiredSteps})`, Math.max(0, requiredSteps - steps) * 3],
-    [`Dynamics (${s.dynamics}/${requiredDynamics})`, Math.max(0, requiredDynamics - s.dynamics) * 3],
-    ['Connections', connections],
-    ['Rhythm', rhythm],
-    ['Interruption', s.longInterruption ? 6 : 0],
-    ['Single deductions', singles],
+    { name: `Idea: ${withParts} with / ${withoutParts} without character${s.variety ? '' : ' &middot; no variety'}`, value: character, deferred: true },
+    { name: `Dance steps (${steps}/${requiredSteps})`, value: Math.max(0, requiredSteps - steps) * 3, deferred: true },
+    { name: `Dynamics (${s.dynamics}/${requiredDynamics})`, value: Math.max(0, requiredDynamics - s.dynamics) * 3, deferred: true },
+    { name: 'Connections', value: connections },
+    { name: 'Rhythm', value: rhythm },
+    { name: 'Interruption', value: s.longInterruption ? 6 : 0 },
+    { name: 'Single deductions', value: singles, deferred: true },
   ];
   if (group) {
-    rows.push(['Collective works', missingCollective * 3], ['Contact', counterValue(s.contact) ? 3 : 0], ['Raised constructions', counterValue(s.construction) ? 3 : 0]);
+    rows.push(
+      { name: 'Collective works', value: missingCollective * 3, deferred: true },
+      { name: 'Contact', value: counterValue(s.contact) ? 3 : 0, deferred: true },
+      { name: 'Raised constructions', value: counterValue(s.construction) ? 3 : 0, deferred: true },
+    );
   }
-  const deduction = rows.reduce((sum, row) => sum + row[1], 0);
-  return { units, withParts, withoutParts, rows, deduction, score: Math.max(0, 100 - deduction) };
+  rows.forEach((row) => (row.deferred ? deferredRows : immediateRows).push(row));
+  const pendingDeduction = deferredRows.reduce((sum, row) => sum + row.value, 0);
+  const deduction = immediateRows.reduce((sum, row) => sum + row.value, 0) + (s.finished ? pendingDeduction : 0);
+  return { units, withParts, withoutParts, rows, pendingDeduction: s.finished ? 0 : pendingDeduction, deduction, score: Math.max(0, 100 - deduction) };
 }
 
 function history(units, entries, marks, timeline) {
@@ -187,16 +195,17 @@ function history(units, entries, marks, timeline) {
 }
 
 const scoreBar = (c, extra) => `<footer class="foot">
-  <div class="foot-total wide"><strong class="warn">&minus;${t(c.deduction)}</strong><strong class="score-blue">${t(c.score)}</strong></div>${extra}
+  <div class="foot-total wide"><strong class="warn">&minus;${t(c.deduction)}</strong><strong class="score-blue">${t(c.score)}</strong></div>${c.pendingDeduction ? `<div class="foot-note pending-deduction">Pending &minus;${t(c.pendingDeduction)}</div>` : ''}${extra}
 </footer>`;
 
 function stageOne(s, r) {
   const c = compute(s, r);
   const group = r.discipline === 'ensemble';
   const collectives = collectiveCounts(s);
+  const ideaPenalty = c.rows[0].value;
   return `
     <section class="hist">
-      <div class="hist-head"><span>HISTORY &middot; parts <b class="good-text">${c.withParts}</b> / <b class="bad-text">${c.withoutParts}</b></span><span>${c.rows[0][1] ? `Idea &minus;${t(c.rows[0][1])}` : 'Idea OK'}</span></div>
+      <div class="hist-head"><span>HISTORY &middot; parts <b class="good-text">${c.withParts}</b> / <b class="bad-text">${c.withoutParts}</b></span><span>${ideaPenalty ? `Idea &minus;${t(ideaPenalty)}${s.finished ? '' : ' (pending)'}` : 'Idea OK'}</span></div>
       ${history(c.units, s.entries, s.historyMarks || [], timelineFor(s))}
     </section>
     <section class="art-board ${group ? 'is-group' : ''}">
@@ -234,9 +243,12 @@ function stageTwo(s, r) {
       <div class="singles">${SINGLES.filter(([id]) => id !== 'space' || r.discipline === 'individual').map(singleButton).join('')}</div>
       ${group ? `<h4>Group deductions</h4><div class="singles">${GROUP_SINGLES.map(singleButton).join('')}</div>` : ''}
       <h4>Counted on the panel</h4>
-      <div class="recap">${c.rows.map(([name, value]) => `<div><span>${name}</span><b class="${value ? 'bad-text' : 'good-text'}">${value ? '&minus;' : ''}${t(value)}</b></div>`).join('')}</div>
+      <div class="recap">${c.rows.map(({ name, value, deferred }) => {
+        const pending = deferred && !s.finished && value > 0;
+        return `<div><span>${name}${pending ? ' (pending)' : ''}</span><b class="${value ? 'bad-text' : 'good-text'}">${value ? '&minus;' : ''}${t(value)}</b></div>`;
+      }).join('')}</div>
     </section>
-    <footer class="foot"><button class="foot-btn big" data-act="back">Back</button><button class="foot-btn primary big-send" data-act="send">Send score</button></footer>`;
+    <footer class="foot"><button class="foot-btn big" data-act="back">Back</button><button class="foot-btn primary big-send" data-act="send" ${s.finished ? '' : 'disabled'}>Send score</button></footer>`;
 }
 
 function live(s) {
@@ -271,6 +283,7 @@ export default function (r) {
     initial: {
       stage: 1, entries: [], dynamics: 0, connections: 0, rhythm: 0, historyMarks: [], timeline: [], stepStart: null, intStart: null,
       longInterruption: false, collective: {}, contact: 0, construction: 0, variety: false, singles: {}, undo: [],
+      finished: false,
     },
     view: (s) => (s.stage === 1 ? stageOne(s, r) : stageTwo(s, r)),
     live,
@@ -321,9 +334,10 @@ export default function (r) {
       },
       single: (s, d) => { s.singles[d.k] = s.singles[d.k] === Number(d.v) ? 0 : Number(d.v); },
       variety: (s) => { s.variety = !s.variety; },
-      next: (s) => { s.stage = 2; return false; },
+      next: (s) => { s.finished = true; s.stage = 2; return false; },
       back: (s) => { s.stage = 1; return false; },
       send: (s, d, ctx) => {
+        if (!s.finished) return false;
         const c = compute(s, r);
         ctx.send({ panel: 'artistry', deduction: c.deduction / 10, score: c.score / 10 });
         return false;

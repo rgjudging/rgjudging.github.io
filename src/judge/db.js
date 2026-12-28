@@ -27,8 +27,8 @@ export function score(s, r) {
   const presented = s.entries;
   const limits = limitsFor(r);
   const missing = GROUPS.filter((group) => presented.filter((entry) => entry.cat === group).length < limits.minDbPerGroup);
-  const notes = missing.map((group) => (limits.minDbPerGroup > 1 ? `${GROUP_NAMES[group]} under ${limits.minDbPerGroup} −0.3` : `Missing ${GROUP_NAMES[group]} −0.3`));
-  let penalty = missing.length * 3;
+  const missingNotes = missing.map((group) => (limits.minDbPerGroup > 1 ? `${GROUP_NAMES[group]} under ${limits.minDbPerGroup} −0.3` : `Missing ${GROUP_NAMES[group]} −0.3`));
+  let pendingPenalty = missing.length * 3;
   let counted;
   let total;
 
@@ -41,6 +41,8 @@ export function score(s, r) {
     total = [...db, ...risks].reduce((sum, entry) => sum + entryValue(entry), 0);
     const validDbCount = presentedDb.filter((entry) => entry.valid).length;
     const validRiskCount = presentedRisks.filter((entry) => entry.valid).length;
+    const penalty = s.finished ? pendingPenalty : 0;
+    const notes = missingNotes.map((note) => s.finished ? note : `${note} (pending)`);
     return {
       total: Math.max(0, total - penalty),
       counted,
@@ -55,12 +57,14 @@ export function score(s, r) {
   const risks = presentedRisks.slice(0, limits.risks).filter((entry) => entry.valid);
   const dbCount = presented.filter((entry) => !['risks', 'de'].includes(entry.cat)).length;
   const deCount = presented.filter((entry) => entry.cat === 'de').length;
-  if (dbCount < limits.db) { penalty += 3; notes.push('Not enough DB −0.3'); }
-  if (deCount < limits.de) { penalty += 3; notes.push(`Fewer than ${limits.de} DE −0.3`); }
+  if (dbCount < limits.db) { pendingPenalty += 3; missingNotes.push('Not enough DB −0.3'); }
+  if (deCount < limits.de) { pendingPenalty += 3; missingNotes.push(`Fewer than ${limits.de} DE −0.3`); }
   counted = new Set([...routine, ...risks].map((entry) => entry.id));
   total = [...routine, ...risks].reduce((sum, entry) => sum + entryValue(entry), 0);
   const validRoutineCount = presentedRoutine.filter((entry) => entry.valid).length;
   const validRiskCount = presentedRisks.filter((entry) => entry.valid).length;
+  const penalty = s.finished ? pendingPenalty : 0;
+  const notes = missingNotes.map((note) => s.finished ? note : `${note} (pending)`);
   return {
     total: Math.max(0, total - penalty),
     counted,
@@ -98,7 +102,7 @@ function view(s, r) {
       <div class="center-col">
         <div class="total-card"><small>TOTAL</small><strong>${t(result.total)}</strong><span>${result.headline}</span></div>
         <div class="notes">${result.notes.join(' · ') || 'No penalty'}</div>
-        <div class="mini-actions"><button class="foot-btn" data-act="undo" ${(s.undo || []).length ? '' : 'disabled'}>↶ Undo</button><button class="foot-btn" data-act="reset">Reset</button></div>
+        <div class="mini-actions"><button class="foot-btn" data-act="undo" ${(s.undo || []).length ? '' : 'disabled'}>↶ Undo</button><button class="foot-btn" data-act="reset">Reset</button><button class="foot-btn primary finish-exercise" data-act="finish" ${s.finished ? 'disabled' : ''}>${s.finished ? 'Routine finished ✓' : 'Routine finished'}</button></div>
       </div>
       <div class="vals-col">
         <section class="values db-values" style="--cols:${columns}">${range(1, 13).map((value) => config.values.includes(value)
@@ -111,7 +115,7 @@ function view(s, r) {
 
 export default function (r) {
   mount(r, {
-    initial: { tab: 'jumps', entries: [], undo: [] },
+    initial: { tab: 'jumps', entries: [], finished: false, undo: [] },
     view,
     actions: {
       tab: (s, d) => { s.tab = d.id; return false; },
@@ -129,6 +133,10 @@ export default function (r) {
         last.extraChoice = value;
         last.extra = (last.extra || 0) + value;
         last.extraTurns = turns + 1;
+      },
+      finish: (s) => {
+        if (s.finished) return false;
+        s.finished = true;
       },
       toggle: (s, d) => { const entry = s.entries.find((item) => item.id === d.id); if (entry) entry.valid = !entry.valid; },
     },
